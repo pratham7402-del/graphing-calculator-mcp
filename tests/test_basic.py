@@ -1,0 +1,184 @@
+import re
+
+import pytest
+from tivars.types import TIEntry, TIProgram
+
+from graphing_calculator_mcp import files, notes
+from graphing_calculator_mcp.basic import check_name, compile_basic
+from graphing_calculator_mcp.devices import DEVICES
+
+CE, OLD = DEVICES["ti-84-plus-ce"], DEVICES["ti-84-plus"]
+
+
+def errors(source, device=CE):
+    return " | ".join(compile_basic(source, device)[1].errors)
+
+
+def text(source, device=CE):
+    data, report = compile_basic(source, device)
+    assert not report.errors, report.errors
+    return TIProgram.decode(data)
+
+
+QUAD = """
+ClrHome
+Prompt A,B,C
+B^2-4*A*C -> D
+If D < 0
+Then
+  Disp "NO REAL ROOTS"
+Else
+  Disp (-B+sqrt(D))/(2A)
+  Disp (-B-sqrt(D))/(2A)
+End
+"""
+
+
+def test_good_program_is_normalised():
+    assert text(QUAD).split("\n") == [
+        "ClrHome", "Prompt A,B,C", "B^2-4*A*C→D", "If D<0", "Then", 'Disp "NO REAL ROOTS"', "Else",
+        "Disp (⁻B+√(D))/(2A)", "Disp (⁻B-√(D))/(2A)", "End",
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        ("Dsip 5", "'Dsip'"),
+        ("DISP 5", "'DISP' is not a command"),
+        ("Goto A", "label 'A' does not exist"),
+        ("Lbl ABC", "1-2 capital"),
+        ("Lbl A\nLbl A", "already defined"),
+        ("For(I,1,5)\nDisp I", "never closed"),
+        ("Disp 1\nThen\nEnd", "straight after an If"),
+        ("Else", "without a matching Then"),
+        ('Disp "A→B"', "ends the string"),
+        ("Output(11,1,5)", "row 11"),
+        ("Output(1,27,5)", "column 27"),
+        ('Menu("T","A",Z)', "'Z' does not exist"),
+        ('Lbl A\nMenu("T"' + ',"X",A' * 8 + ")", "at most 7"),
+        ("Disp 1\nDisp ☃", "line 2"),
+        ("", "empty"),
+    ],
+)
+def test_errors(source, expected):
+    assert expected in errors(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    ['"HELLO→Str1', '"HELLO"→Str1', "prgmABC", "Lbl A\nGoto A", 'Disp "a: b (c), d"', "π→X", "{1,⁻2}→L₁",
+     "If X=1:Then:Disp X:End", "While X>2 and Y<3\nX-1→X\nEnd", "ʟDATA(1)→X", 'Input "X=",X'],
+)  # fmt: skip
+def test_valid_code_is_not_flagged(source):
+    assert not errors(source)
+
+
+def test_minus_signs():
+    assert text("5-3→X") == "5-3→X"
+    assert text("(X)-1→Y") == "(X)-1→Y"
+    assert text("X--1→Y") == "X-⁻1→Y"
+    assert text("max(-1,-2)→X") == "max(⁻1,⁻2)→X"
+    assert "multiplies" in compile_basic("X⁻1→Y", CE)[1].warnings[0]
+
+
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        ("1E5→X", "1ᴇ5→X"),
+        ("1E-5→X", "1ᴇ⁻5→X"),
+        ("Y1(3)→X", "Y₁(3)→X"),
+        ("e^(X)→Y", "𝑒^(X)→Y"),
+        ('"sin(X)"→Y1', '"sin(X)"→Y₁'),
+        ("Lbl Y1\nGoto Y1", "Lbl Y1\nGoto Y1"),
+        ("prgmA5E3", "prgmA5E3"),
+        ('Disp "Y1 1E5"', 'Disp "Y1 1E5"'),
+    ],
+)
+def test_plain_spellings(source, expected):
+    assert text(source) == expected
+
+
+def test_function_strings_hold_function_tokens():
+    assert b"\xc2" in compile_basic('"sin(X)"→Y1', CE)[0]
+
+
+def test_model_limits():
+    assert not errors("Output(10,26,5)")
+    assert "row 10" in errors("Output(10,16,5)", OLD)
+    assert "Wait" in errors("Wait 1", OLD)
+    assert not errors("Wait 1")
+
+
+def test_ti83_has_no_lowercase():
+    ti83 = DEVICES["ti-83"]
+    assert "no lowercase" in errors('Disp "Hello"', ti83) and not errors('Disp "HELLO"', ti83)
+    assert notes.clean("Hello ≈ x²", ti83) == ("HELLO APPROX X²", set())
+
+
+def test_names():
+    assert check_name("quad") == "QUAD"
+    for bad in ("", "1AB", "TOOLONGNAME", "A B", "../X"):
+        with pytest.raises(ValueError):
+            check_name(bad)
+
+
+NOTES = """
+# Derivatives
+**Power rule**: d/dx x^n = n*x^(n-1). “Quoted” → arrow, π ≈ 3.14159
+- a long bullet point that certainly needs to wrap on to another line
+""" + "".join(f"\n## Topic {i}\nBody of topic {i}\n" + "word " * 120 for i in range(8))
+
+
+@pytest.mark.parametrize("device", [d for d in DEVICES.values() if d.basic], ids=lambda d: d.label)
+def test_notes_fit_and_link(device):
+    source, info = notes.build("Calculus", NOTES, device)
+    data, report = compile_basic(source, device)
+    assert (report.errors, report.warnings, report.fixes) == ([], [], [])
+    # What the calculator shows must be exactly what was laid out.
+    shown = TIProgram.decode(data).replace("\\'", "'")
+    assert re.findall(r'Output\((\d+),1,"(.*?)"\)', shown) == re.findall(r'Output\((\d+),1,"(.*?)"\)', source)
+    for row, line in re.findall(r'Output\((\d+),1,"(.*?)"\)', shown):
+        assert 1 <= int(row) <= device.rows and 1 <= len(line) <= device.cols
+    assert len(info["sections"]) == 9 and shown.count("Menu(") == 2
+
+
+def test_clean_reports_lost_characters():
+    assert notes.clean('"a" → b ☃', CE) == ("'a' > b ?", {"☃"})
+    assert notes.clean("x² ≥ 2", CE) == ("x² ≥ 2", set())
+    with pytest.raises(ValueError):
+        notes.build("T", "# Only a heading", CE)
+
+
+def test_files_round_trip():
+    data, _ = compile_basic(QUAD, CE)
+    path = files.write_program("QUAD", data, CE, False, False)
+    entry = TIEntry.open(str(path))
+    assert bytes(entry.data) == data and entry.name == "QUAD"
+    assert files.read(str(path))["content"] == TIProgram.decode(data)
+    with pytest.raises(ValueError, match="already exists"):
+        files.write_program("QUAD", data, CE, False, False)
+    files.write_program("QUAD", data, CE, False, True)
+
+
+@pytest.mark.parametrize("device", [d for d in DEVICES.values() if d.basic], ids=lambda d: d.label)
+def test_file_header_matches_model(device):
+    data, report = compile_basic("Disp 1", device)
+    assert not report.errors
+    path = files.write_program("A", data, device, False, True)
+    raw = path.read_bytes()
+    old = device.label.startswith("TI-83 /")
+    assert path.suffix == (".83p" if old else ".8xp")
+    assert raw.startswith(b"**TI83**" if old else b"**TI83F*")
+    # Independent of tivars: the last two bytes are the sum of everything after the 55-byte header.
+    assert int.from_bytes(raw[-2:], "little") == sum(raw[55:-2]) & 0xFFFF
+    assert files.read(str(path))["content"] == "Disp 1"
+
+
+def test_lists():
+    for name in ("L1", "DATA"):
+        path = files.write_list(name, [1, 2.5, -3e-5], CE, False)
+        assert [float(x) for x in TIEntry.open(str(path)).list()] == [1, 2.5, -3e-5]
+    for bad in ([], [float("nan")], [1e100], [1] * 1000):
+        with pytest.raises(ValueError):
+            files.write_list("L2", bad, CE, False)

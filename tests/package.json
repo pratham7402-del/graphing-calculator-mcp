@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "Real MicroPython, used by test_python.py to run generated scripts",
+  "dependencies": { "@micropython/micropython-webassembly-pyscript": "1.29.0-6" }
+}

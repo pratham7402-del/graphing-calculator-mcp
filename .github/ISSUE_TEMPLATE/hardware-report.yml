@@ -1,0 +1,25 @@
+name: Hardware report
+description: Tell us whether a file worked on a real calculator
+title: "Hardware: "
+labels: [hardware]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask Claude: "Write a program called TEST that asks for A and B and shows A+B, and a notes program called NOTE with two topics."
+        Send both to the calculator and run them.
+  - type: input
+    id: model
+    attributes: { label: Calculator model and OS version }
+    validations: { required: true }
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options: [Both worked, Only TEST worked, Only NOTE worked, Neither worked, Could not send the files]
+    validations: { required: true }
+  - type: textarea
+    id: details
+    attributes:
+      label: What did you see?
+      description: Error messages, cut-off text, or how many characters fit on one line.
