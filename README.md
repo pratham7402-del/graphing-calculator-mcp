@@ -54,9 +54,11 @@ It does not run your program or check the maths, so try an example you know the 
 
 ## Install
 
-You need Python 3.10 or newer. From a copy of this repository:
+You need Python 3.10 or newer. On macOS or Linux:
 
 ```sh
+git clone https://github.com/pratham7402-del/graphing-calculator-mcp
+cd graphing-calculator-mcp
 python3 -m venv .venv
 .venv/bin/pip install .
 claude mcp add --scope user graphing-calculator -- "$PWD/.venv/bin/graphing-calculator-mcp"
