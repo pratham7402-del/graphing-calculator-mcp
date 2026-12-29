@@ -9,7 +9,7 @@ description = "MCP server and skill that let Claude write programs, study notes 
 readme = "README.md"
 license = "MIT"
 keywords = ["mcp", "claude", "calculator", "ti-84", "casio", "numworks", "hp-prime", "ti-basic", "micropython"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = ["mcp>=2.4,<3", "tivars>=1.1.1,<2"]
 
 [project.optional-dependencies]

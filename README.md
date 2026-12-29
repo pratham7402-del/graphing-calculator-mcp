@@ -54,7 +54,7 @@ It does not run your program or check the maths, so try an example you know the 
 
 ## Install
 
-You need Python 3.10 or newer. On macOS or Linux:
+You need Python 3.11 or newer. On macOS or Linux:
 
 ```sh
 git clone https://github.com/pratham7402-del/graphing-calculator-mcp
