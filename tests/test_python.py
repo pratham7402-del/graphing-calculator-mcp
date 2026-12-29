@@ -96,6 +96,12 @@ def test_notes(device):
     assert max(map(len, source.splitlines())) <= 127
 
 
+def test_powers_keep_their_meaning():
+    clean = lambda text: notes.clean(text, CASIO)[0]  # noqa: E731
+    assert clean("n·xⁿ⁻¹") == "n*x^(n-1)"
+    assert clean("x² + 2⁻¹ + 10²³") == "x^2 + 2^(-1) + 10^(23)"
+
+
 ready = shutil.which("node") and (HERE / "node_modules").is_dir()
 
 

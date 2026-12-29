@@ -33,13 +33,17 @@ Each limit in `devices.py` should have a source here. "Estimate" means nobody ha
 
 - [Python manual](https://www.numworks.com/manual/python/): MicroPython 1.17 and the module list.
 - Sending: [support page](https://www.numworks.com/support/handheld/script/).
-- Screen of 28 x 10: estimate.
+- Screen of 28 x 10: a full page of notes fits in NumWorks' online simulator (Epsilon 26.3.0, 29 Dec 2026).
+- Checked there: the script pastes in and runs; menu, next page, back and quit work. Sending to a calculator was not.
 
 ## HP Prime
 
 - Modules: [hp-prime-kit](https://github.com/JordiRigau/hp-prime-kit/blob/main/docs/topics/micropython.md), partly
   measured on a G2. There is no official list, so unknown modules are warnings.
-- Screen of 32 x 10: estimate.
+- Screen of 32 x 10: a full page of notes fits in the HP Prime Virtual Calculator (Mac, 9 Sep 2026 build, checked
+  29 Dec 2026). Its font is proportional, so 32 is a safe width, not an exact one.
+- Checked there: the script runs as `main.py` in a copy of the Python app; menu, next page and quit work. Sending with
+  the Connectivity Kit was not.
 
 ## All Python models
 

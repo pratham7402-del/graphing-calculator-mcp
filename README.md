@@ -32,7 +32,8 @@ soldering, Wi-Fi board or API key.
 | NumWorks | | ✓ | my.numworks.com |
 | HP Prime (Python app) | | ✓ | HP Connectivity Kit |
 
-**Status: early.** Files are tested on a computer, but no model has been confirmed on real hardware yet. If you have one
+**Status: early.** The Python notes reader runs in the makers' own simulators for NumWorks and HP Prime
+([what was checked](docs/calculators.md)). No model has been confirmed on real hardware yet. If you have one
 of these calculators, [a two-minute test report](../../issues/new?template=hardware-report.yml) is the most useful
 contribution you can make.
 

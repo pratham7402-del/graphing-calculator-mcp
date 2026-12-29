@@ -150,6 +150,10 @@ def test_clean_reports_lost_characters():
         notes.build("T", "# Only a heading", CE)
 
 
+def test_powers_keep_their_meaning():
+    assert notes.clean("x² x³ x⁻¹ x⁴ xⁿ⁻¹", CE)[0] == "x² x³ x^(-1) x^4 x^(n-1)"
+
+
 def test_files_round_trip():
     data, _ = compile_basic(QUAD, CE)
     path = files.write_program("QUAD", data, CE, False, False)

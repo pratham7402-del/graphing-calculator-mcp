@@ -19,12 +19,19 @@ ASCII = {
     "“": '"', "”": '"', "‘": "'", "’": "'", "–": "-", "—": "-", "−": "-", "•": "-", "→": "->", "⇒": "=>",
     "←": "<-", "×": "*", "·": "*", "÷": "/", "≈": "~", "∞": "inf", "√": "sqrt", "∫": "int ", "∑": "sum ",
     "±": "+-", "…": "...", "\t": " ", "\u00a0": " ", "≤": "<=", "≥": ">=", "≠": "!=", "°": " deg",
-    "¹": "^1", "²": "^2", "³": "^3", "⁴": "^4", "⁵": "^5", "⁶": "^6", "⁻": "^-", "ⁿ": "^n",
     "α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "Δ": "Delta", "ε": "epsilon", "θ": "theta",
     "λ": "lambda", "μ": "mu", "π": "pi", "ρ": "rho", "σ": "sigma", "Σ": "Sigma", "φ": "phi", "ω": "omega", "Ω": "Ohm",
 }  # fmt: skip
+PLAIN_POWER = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁽⁾ⁿⁱˣ", "0123456789+-()nix")
+SUPERSCRIPTS = re.compile("[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁽⁾ⁿⁱˣ]+")
 LABEL_CHARS = ascii_uppercase + digits
 MENU_SIZE = 7
+
+
+def _power(match: re.Match) -> str:
+    """Write a run of superscripts as one power: xⁿ⁻¹ is x^(n-1), not x^n^-1."""
+    plain = match[0].translate(PLAIN_POWER)
+    return "^" + (plain if len(plain) == 1 else f"({plain})")
 
 
 def _encodes(char: str, device: Device) -> bool:
@@ -40,11 +47,13 @@ def clean(text: str, device: Device) -> tuple[str, set[str]]:
     text = unicodedata.normalize("NFC", text)
     if device.basic:
         replace = REPLACE
+        # TI has real characters for these two; any other superscript would lose its meaning.
+        text = SUPERSCRIPTS.sub(lambda m: m[0] if m[0] in ("²", "³") else _power(m), text)
         for old, new in SEQUENCES.items():
             text = text.replace(old, new)
     else:
         replace = ASCII
-        text = text.replace("⁻¹", "^-1").replace("⁻²", "^-2")
+        text = SUPERSCRIPTS.sub(_power, text)
     known: dict[str, str] = {"\n": "\n"}
     lost: set[str] = set()
     for char in set(text) - {"\n"}:
