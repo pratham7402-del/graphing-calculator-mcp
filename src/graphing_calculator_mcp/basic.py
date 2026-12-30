@@ -7,6 +7,7 @@ token stream, so it sees exactly what the calculator will see.
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 from tivars.tokenizer import decode
 from tivars.types import TIProgram
@@ -141,14 +142,47 @@ def _literal(arg: list[Tok]) -> str | None:
     return None
 
 
+@lru_cache
+def _commands(device: Device) -> dict[str, str]:
+    """Command names in capitals, with their real spelling: {"DISP": "Disp"}."""
+    names = {shown(t).strip(" (") for t in device.basic.tokens.bytes.values()}
+    return {n.upper(): n for n in names if len(n) > 1 and n.isascii() and n.isalpha() and n != n.upper()}
+
+
+def _check_capitals(toks: list[Tok], device: Device, report: Report) -> None:
+    """DISP, END and IF are loose letters to the calculator. Runs before spaces go, as they separate the words."""
+    known = _commands(device)
+    start, i = True, 0  # start: at the beginning of a statement
+    while i < len(toks):
+        t = toks[i]
+        if t.bits in (PRGM, SMALL_L, LBL, GOTO):  # a name follows, and names may be any letters
+            i += 1
+            while i < len(toks) and toks[i].text.isalnum() and len(toks[i].text) == 1:
+                i += 1
+            start = False
+            continue
+        j = i
+        while j < len(toks) and not toks[j].quoted and re.fullmatch("[A-Z]", toks[j].text):
+            j += 1
+        word = "".join(x.text for x in toks[i:j])
+        spaced = j + 1 < len(toks) and toks[j].bits == SPACE
+        after = toks[j + 1].text if spaced else ""
+        if word in known and (len(word) > 2 or (start and spaced)):
+            report.errors.append(f"line {t.line}: '{word}' is not a command (write '{known[word]}').")
+        elif len(word) > 2 and start and spaced and (after.isalnum() or after == '"'):
+            report.errors.append(f"line {t.line}: '{word}' is not a command on this model (check spelling).")
+        if j > i:
+            start, i = False, j
+        else:
+            start = t.bits == NEWLINE or (t.bits == COLON and not t.quoted) or (start and t.bits == SPACE)
+            i += 1
+
+
 def _strip_spaces(toks: list[Tok], report: Report) -> list[Tok]:
     """Spaces outside strings are syntax errors on the calculator, so indentation must go."""
     out, removed = [], 0
     for t in toks:
         if t.bits == SPACE and not t.quoted:
-            word = re.search(r"[A-Z]{3,}$", _text([x for x in out[-12:] if x.line == t.line]))
-            if word:
-                report.errors.append(f"line {t.line}: '{word[0]}' is not a command (write 'Disp ', not 'DISP ').")
             removed += 1
             continue
         out.append(t)
@@ -267,6 +301,11 @@ def _check_screen(stmts: list[list[Tok]], device: Device, report: Report) -> Non
                 value = _text(arg)
                 if value.isdigit() and not 1 <= int(value) <= limit:
                     report.errors.append(f"line {line}: Output( {what} {value} is outside 1-{limit}.")
+            text, column = _literal(args[2]), _text(args[1])
+            if text and column.isdigit() and int(column) + len(text) - 1 > device.cols:
+                report.warnings.append(
+                    f"line {line}: text runs past column {device.cols}, so the rest lands on the next row."
+                )
 
 
 def compile_basic(source: str, device: Device) -> tuple[bytes, Report]:
@@ -293,7 +332,9 @@ def compile_basic(source: str, device: Device) -> tuple[bytes, Report]:
     if report.errors:
         return b"", report
 
-    toks = _strip_spaces(tokens(raw), report)
+    toks = tokens(raw)
+    _check_capitals(toks, device, report)
+    toks = _strip_spaces(toks, report)
     _fix_negatives(toks, report)
     stmts = _statements(toks)
     _check_words(stmts, report)

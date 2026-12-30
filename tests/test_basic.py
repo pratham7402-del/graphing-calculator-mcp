@@ -147,7 +147,63 @@ def test_clean_reports_lost_characters():
     assert notes.clean('"a" → b ☃', CE) == ("'a' > b ?", {"☃"})
     assert notes.clean("x² ≥ 2", CE) == ("x² ≥ 2", set())
     with pytest.raises(ValueError):
-        notes.build("T", "# Only a heading", CE)
+        notes.build("T", " ", CE)
+
+
+@pytest.mark.parametrize(
+    "source", ["STOP", "CLRHOME", "PAUSE", "END", 'OUTPUT(1,1,"HI")', 'DISP"HI"', "IF X=1", "DSIP 5"]
+)
+def test_commands_in_capitals_are_errors(source):
+    assert "is not a command" in errors(source)
+
+
+@pytest.mark.parametrize(
+    "source", ["ʟDATA + 1->X", "ʟDATA -> ʟOUT", "prgmABC : Disp 1", "ABC = 1", "ʟEND -> X", "I F->X", "Lbl IF"]
+)
+def test_names_in_capitals_are_fine(source):
+    assert not errors(source)
+
+
+def test_output_past_the_edge_is_a_warning():
+    assert "next row" in compile_basic('Output(1,20,"HELLO WORLD LONG TEXT")', CE)[1].warnings[0]
+
+
+@pytest.mark.parametrize(
+    "before, after",
+    [
+        ("½ m v²", "(1/2) m v²"), ("1¾", "1+(3/4)"), ("eᵏᵗ", "e^(kt)"), ("xᵃ", "x^a"), ("x −> y", "x > y"),
+        ("a –> b", "a > b"), ("café", "café"), ("A \\ B", "A \\ B"), ("10²³", "10^(23)"),
+    ],
+)  # fmt: skip
+def test_notes_keep_the_maths(before, after):
+    assert notes.clean(before, CE) == (after, set())
+
+
+def test_notes_report_what_they_cannot_show():
+    assert notes.clean("x ≮ 3", CE) == ("x ? 3", {"≮"})
+    text, lost = notes.clean("5% a_b #1 | \\", DEVICES["ti-83"])
+    assert lost == {"%", "_", "#", "|", "\\"} and text == "5? A?B ?1 ? ?"
+
+
+def test_notes_markdown():
+    assert notes.parse("x**2 + y**2 is **bold** and __too__")[0][1] == "x**2 + y**2 is bold and too"
+    assert notes.parse("# E = mc^2\n# Group\n## Ohm: V=IR\n```\n# comment\n```") == [
+        ("E = mc^2", "E = mc^2"), ("Ohm: V=IR", "# comment"),
+    ]  # fmt: skip
+
+
+def test_notes_show_a_backslash():
+    source, _ = notes.build("T", "# A\nx \\ y", CE)
+    assert 'x \\ y"' in text(source)
+
+
+def test_tiny_numbers_and_damaged_files(tmp_path, monkeypatch):
+    monkeypatch.setenv("CALCULATOR_OUTPUT_DIR", str(tmp_path))
+    path = files.write_list("L1", [1e-150, 2], CE, False)
+    good = files.read(str(path))
+    assert good["content"] == "[0, 2]" and "warnings" not in good
+    path.write_bytes(path.read_bytes()[:-1] + b"\x7f")
+    assert "damaged" in files.read(str(path))["warnings"][0]
 
 
 def test_powers_keep_their_meaning():

@@ -57,8 +57,14 @@ def write_list(name: str, values: list[float], device: Device, overwrite: bool) 
         raise ValueError(f"A list holds 1-999 numbers, got {len(values)}.")
     if bad := [v for v in values if not math.isfinite(v) or abs(v) >= 1e100]:
         raise ValueError(f"The calculator cannot store {bad[0]}.")
-    entry = TIRealList([float(v) for v in values], name=name)
+    # The calculator has nothing between 0 and 1E-99.
+    entry = TIRealList([float(v) if abs(v) >= 1e-99 else 0.0 for v in values], name=name)
     return _write_entry(entry, name, device, overwrite)
+
+
+def _checksum_ok(data: bytes) -> bool:
+    """A TI file ends with the sum of its data section, which starts after a 55-byte header."""
+    return len(data) > 57 and sum(data[55:-2]) & 0xFFFF == int.from_bytes(data[-2:], "little")
 
 
 def read(path: str) -> dict:
@@ -68,14 +74,19 @@ def read(path: str) -> dict:
     if file.suffix.lower() == ".py":
         data = file.read_bytes()
         return {"name": file.stem, "type": "Python", "bytes": len(data), "content": data.decode("utf-8", "replace")}
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", BytesWarning)
+    with warnings.catch_warnings(record=True) as problems:
+        warnings.simplefilter("always", BytesWarning)
         entry = TIEntry.open(str(file))
         compiled = isinstance(entry, TIProgram) and bytes(entry.data)[:2] in COMPILED
+        content = "(compiled program, no readable source)" if compiled else entry.string().replace("\\'", "'")
+        damaged = {str(w.message) for w in problems if issubclass(w.category, BytesWarning)}
+        if not _checksum_ok(file.read_bytes()):
+            damaged.add("its checksum is wrong.")
         return {
             "name": entry.name,
             "type": type(entry).__name__.removeprefix("TI"),
             "archived": bool(entry.archived),
             "bytes": len(entry.data),
-            "content": "(compiled program, no readable source)" if compiled else entry.string().replace("\\'", "'"),
+            "content": content,
+            **({"warnings": ["The file looks damaged: " + text for text in sorted(damaged)]} if damaged else {}),
         }

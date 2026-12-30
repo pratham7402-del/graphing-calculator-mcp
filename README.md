@@ -59,7 +59,7 @@ You need Python 3.11 or newer. On macOS or Linux:
 ```sh
 git clone https://github.com/pratham7402-del/graphing-calculator-mcp
 cd graphing-calculator-mcp
-python3 -m venv .venv
+python3 -m venv .venv    # must be 3.11 or newer: check with python3 --version
 .venv/bin/pip install .
 claude mcp add --scope user graphing-calculator -- "$PWD/.venv/bin/graphing-calculator-mcp"
 mkdir -p ~/.claude/skills && cp -r skills/graphing-calculator ~/.claude/skills/

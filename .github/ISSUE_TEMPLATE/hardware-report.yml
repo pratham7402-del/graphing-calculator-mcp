@@ -1,7 +1,6 @@
 name: Hardware report
 description: Tell us whether a file worked on a real calculator
 title: "Hardware: "
-labels: [hardware]
 body:
   - type: markdown
     attributes:

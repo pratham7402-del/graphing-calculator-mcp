@@ -19,9 +19,15 @@ FORBIDDEN: dict[type[ast.AST], str] = {
     ast.MatMult: "the '@' operator does not work",
     ast.AsyncFunctionDef: "async does not work",
 }
-for _name, _why in (("Match", "match does not work; use if/elif"), ("TryStar", "except* does not work")):
+for _name, _why in (
+    ("Match", "match does not work; use if/elif"),
+    ("TryStar", "except* does not work"),
+    ("TypeAlias", "'type' aliases do not work"),
+):
     if hasattr(ast, _name):
         FORBIDDEN[getattr(ast, _name)] = _why
+
+MISSING_METHODS = {"zfill", "ljust", "rjust", "casefold", "removeprefix", "removesuffix", "isidentifier", "expandtabs"}
 
 
 def check_name(name: str, spec: Python) -> str:
@@ -116,6 +122,10 @@ def compile_python(source: str, device: Device) -> tuple[bytes, Report]:
                 report.errors.append(f"line {getattr(node, 'lineno', '?')}: {why}.")
         if isinstance(node, ast.arguments) and node.posonlyargs:
             report.errors.append(f"line {node.posonlyargs[0].lineno}: '/' in parameters does not work.")
+        if getattr(node, "type_params", None):
+            report.errors.append(f"line {node.lineno}: type parameters in [ ] do not work.")
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in MISSING_METHODS:
+            report.warnings.append(f"line {node.lineno}: .{node.func.attr}() is probably missing here.")
     _check_names(tree, spec, report)
     _check_width(tree, device, report)
 

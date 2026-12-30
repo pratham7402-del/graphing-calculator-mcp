@@ -1,6 +1,7 @@
 """The MCP tools."""
 
 import functools
+import subprocess
 from typing import Annotated, Any, Literal
 
 from mcp.server import MCPServer
@@ -34,8 +35,10 @@ def tool(annotations: ToolAnnotations):
         def call(*args, **kwargs):
             try:
                 return fn(*args, **kwargs)
-            except (ValueError, OSError) as e:
+            except (ValueError, OSError, subprocess.SubprocessError) as e:
                 raise ToolError(str(e)) from e
+            except (RecursionError, MemoryError) as e:
+                raise ToolError("This source is nested too deeply to check.") from e
 
         return server.tool(annotations=annotations)(call)
 
